@@ -1,180 +1,158 @@
-# Advertorial Production Pipeline
+# Advertorial Creation Tool
 
-Automated end-to-end pipeline that takes a markdown copy brief + a reference URL and produces a fully-designed, image-populated advertorial HTML page deployed live to Vercel.
+Give it a copy brief and a reference URL. It builds a fully-designed, image-populated advertorial page and deploys it live — automatically.
+
+---
 
 ## What It Does
 
-1. **Design Forensics** — Scrapes the reference URL and extracts its complete design system (colors, typography, spacing, components, section structure) using Claude.
-2. **Copy Mapping** — Parses your markdown brief and maps every content block to the reference page's sections. Identifies all image placement needs.
-3. **HTML Generation** — Claude generates a complete single-file HTML page using Tailwind CDN that replicates the reference design with your copy. Image slots are left as `GENERATE:` placeholders.
-4. **Image Prompt Generation** — Claude writes a precise, brand-matched image generation prompt for every photo slot. Inline SVG is generated directly for icon/badge slots.
-5. **Image Generation** — Calls Google Imagen 4 for each photo slot (with Nano Banana Pro as fallback). Saves all images to `advertorial_images/`.
-6. **Assembly** — Replaces all `GENERATE:` placeholders with the generated image paths and inline SVGs.
-7. **Deployment** — Deploys the assembled page to Vercel via CLI and returns the live URL.
+1. Scrapes the reference URL and extracts its design system (colors, fonts, layout, sections)
+2. Maps your copy brief to the page structure
+3. Generates a complete HTML advertorial that matches the reference design
+4. Creates and generates images for every photo slot
+5. Assembles everything and deploys a live URL to Vercel
 
-Every step is resumable — re-running the same command picks up from where it left off.
+**Input:** a markdown brief + a URL you want to match the look of  
+**Output:** a live link like `https://advertorial-a3f2b19c.vercel.app`
 
-## Requirements
+---
 
-- Node.js 20+
-- Vercel CLI installed globally and authenticated (`vercel whoami` should work)
-- `ANTHROPIC_API_KEY` — for Claude (design analysis, copy mapping, HTML generation, image prompts)
-- `GEMINI_API_KEY` — for Google Imagen image generation
+## One-Time Setup
 
-No npm packages are installed in this project. Only Node.js built-ins are used.
+You need three things installed and configured before your first run.
 
-## Setup
-
+### 1. Node.js 20+
+Check if you have it:
 ```bash
-# Set your API keys (add these to your shell profile or .env)
-export ANTHROPIC_API_KEY=sk-ant-...
-export GEMINI_API_KEY=AIza...
+node --version
+```
+If not, download from [nodejs.org](https://nodejs.org).
 
-# Verify Vercel is authenticated
+### 2. Vercel CLI
+```bash
+npm install -g vercel
+vercel login
+```
+Log in with the team Vercel account. Verify it worked:
+```bash
 vercel whoami
 ```
 
-## Usage
+### 3. API Keys
+Add these to your terminal profile (`~/.zshrc` on Mac):
+```bash
+export ANTHROPIC_API_KEY=your-key-here
+export GEMINI_API_KEY=your-key-here
+```
+Then run `source ~/.zshrc` to apply.
+
+> Ask Max for the team API keys.
+
+---
+
+## Running It
 
 ```bash
-node run.js --copy <path-to-brief.md> --reference <url>
+cd "/path/to/Advertorial Creation"
+
+node run.js --copy your-brief.md --reference https://example.com/target-page
 ```
 
-**Example:**
-```bash
-node run.js --copy test-brief.md --reference https://example.com/some-advertorial
+That's it. The terminal will show progress through each step. A successful run ends with:
+
+```
+✅ Done!
+   Live URL: https://advertorial-a3f2b19c.vercel.app
+   Output:   ./output/a3f2b19c
 ```
 
-**Flags:**
-| Flag | Description |
-|---|---|
-| `--copy` | Path to your markdown copy brief |
-| `--reference` | URL of the advertorial/landing page to replicate the design of |
-| `--force` | Ignore all cached state and re-run all 7 steps from scratch |
+---
 
-## The Copy Brief Format
+## Writing a Brief
 
-Write your brief as a standard markdown file. Include:
+Create a `.md` file with your copy. Use this structure:
 
-- Headlines (`#`, `##`, `###`)
-- Body paragraphs
-- Bullet lists for ingredients, benefits, etc.
-- Testimonials with author attribution
-- CTA button text in brackets: `[Order Now — 50% Off]`
-- Legal disclaimer in italics at the bottom
+```markdown
+# Main Headline
+
+## Sub-headline or Section Title
+
+Body paragraph copy goes here. Write naturally — the tool maps it to the right sections.
+
+## Another Section
+
+- Bullet point benefit
+- Bullet point benefit
+- Bullet point benefit
+
+## Testimonials
+
+**Name, Age, Location:** "Quote text here." ⭐⭐⭐⭐⭐
+
+## Call to Action
+
+[Button Text Here]
+
+*Legal disclaimer copy in italics at the bottom.*
+```
 
 See `test-brief.md` for a complete example.
 
-## Output
+---
 
-Each run creates a deterministic output directory based on a hash of your inputs:
+## Picking a Reference URL
 
-```
-output/<run-id>/
-├── state.json              # Pipeline progress — used for resume
-├── design-spec.json        # Extracted design tokens from reference URL
-├── copy-map.json           # Content mapped to design sections
-├── advertorial.html        # Final assembled page (also served as index.html)
-├── image-prompts.json      # Generated prompts for each image slot
-└── advertorial_images/
-    ├── hero-image.jpg
-    ├── testimonial-photo.jpg
-    └── ...
-```
+The reference URL is the page whose **design** gets replicated. The tool copies layout, colors, fonts, and structure — not the copy.
 
-The same inputs always produce the same run ID, so re-running the same brief + reference URL automatically resumes the existing run rather than starting over.
+Good choices:
+- A competitor advertorial with a design you like
+- A high-converting landing page in the same niche
+- Any well-structured supplement or health product page
 
-## Resume Behavior
+The URL just needs to be publicly accessible (not behind a login).
 
-The pipeline saves progress after each step. If a run is interrupted (e.g., during image generation), just re-run the same command:
+---
+
+## If a Run Gets Interrupted
+
+The pipeline saves progress after each step. Just re-run the same command — it picks up where it left off:
 
 ```bash
-# Will skip steps 1-4 and resume from step 5
-node run.js --copy test-brief.md --reference https://example.com/advertorial
+node run.js --copy your-brief.md --reference https://example.com/target-page
 ```
 
-To force a full re-run:
+To start completely fresh:
 ```bash
-node run.js --copy test-brief.md --reference https://example.com/advertorial --force
+node run.js --copy your-brief.md --reference https://example.com/target-page --force
 ```
 
-## Console Output
+---
 
-A successful run looks like:
+## Output Files
 
-```
-🚀 Advertorial Pipeline
-   Run ID:     a3f2b19c
-   Output dir: /path/to/output/a3f2b19c
-   Reference:  https://example.com/advertorial
-
-  [1] Design forensics: fetching reference URL...
-  [1] Design forensics: analyzing with Claude...
-  [1] Design forensics: done ✓
-  [2] Copy mapping: analyzing with Claude...
-  [2] Copy mapping: done ✓
-  [3] HTML generation: generating with Claude (this may take 60s)...
-  [3] HTML generation: done ✓
-  [4] Image prompts: generating with Claude...
-  [4] Image prompts: done ✓
-  [5] Image generation: 3 photo slots to generate...
-    Generating hero-image (16:9)...
-    Generating testimonial-photo (1:1)...
-    ...
-  [5] Image generation: 3/3 succeeded ✓
-  [6] Assembly: replacing image placeholders...
-  [6] Assembly: done ✓
-  [7] Deployment: preparing Vercel project...
-  [7] Deployment: deploying to Vercel (vercel --yes)...
-  [7] Deployment: live at https://advertorial-a3f2b19c.vercel.app ✓
-
-✅ Done!
-   Live URL: https://advertorial-a3f2b19c.vercel.app
-   Output:   /path/to/output/a3f2b19c
-```
-
-## Project Structure
+Each run creates a folder at `output/<run-id>/`:
 
 ```
-├── run.js                       # CLI entry point + 7-step orchestrator
-├── lib/
-│   ├── claude.js                # Anthropic API wrapper (raw fetch)
-│   ├── imagen.js                # Google Imagen API wrapper (primary + fallback)
-│   ├── scraper.js               # URL fetcher with UA spoofing + HTML truncation
-│   └── state.js                 # Pipeline state persistence (state.json)
-├── steps/
-│   ├── 01-design-forensics.js
-│   ├── 02-copy-mapping.js
-│   ├── 03-html-generation.js
-│   ├── 04-image-prompts.js
-│   ├── 05-image-generation.js
-│   ├── 06-assembly.js
-│   └── 07-deployment.js
-├── tests/                       # Node built-in test runner (node:test)
-│   ├── lib/
-│   └── steps/
-├── test-brief.md                # Example copy brief
-└── output/                      # Generated output (git-ignored)
+output/a3f2b19c/
+├── advertorial.html        ← the final page
+├── design-spec.json        ← extracted design tokens
+├── copy-map.json           ← your copy mapped to sections
+├── image-prompts.json      ← prompts used to generate images
+└── advertorial_images/     ← all generated images
 ```
 
-## Running Tests
-
-```bash
-node --test tests/lib/state.test.js tests/lib/claude.test.js tests/lib/scraper.test.js tests/lib/imagen.test.js tests/steps/01-design-forensics.test.js tests/steps/02-copy-mapping.test.js tests/steps/03-html-generation.test.js tests/steps/04-image-prompts.test.js tests/steps/05-image-generation.test.js tests/steps/06-assembly.test.js tests/steps/07-deployment.test.js
-```
-
-All tests use `node:test` and `node:assert` — no test framework required.
+---
 
 ## Troubleshooting
 
-**Reference URL returns 403 or times out**
-Some sites block scrapers. The pipeline will exit with a clear error. Try a different page on the same domain, or check if the site requires JavaScript rendering.
+**Reference URL fails with 403 or timeout**  
+The site is blocking scrapers. Try a different page on the same domain or a similar competitor page.
 
-**Image generation fails for some slots**
-Imagen 4 has rate limits. Failed slots are logged with a warning and the `GENERATE:slot-id` placeholder remains in the HTML source. Re-run the command — it will skip all previously generated images and only retry the failed ones.
+**Some images didn't generate**  
+Imagen has rate limits. Re-run the same command — it skips already-generated images and only retries the failed ones.
 
-**Vercel deploy prompts for input**
-Make sure `vercel whoami` works before running the pipeline. The deploy step injects a `vercel.json` with a project name to suppress interactive prompts.
+**Step 3 takes a long time (60–90 seconds)**  
+Normal. Claude is writing a full production HTML file. Let it run.
 
-**Step 3 HTML generation takes a long time**
-Claude is generating a full production HTML file (up to 16,000 output tokens). Typical time is 30–90 seconds. This is normal.
+**Vercel prompts for input during deploy**  
+Run `vercel whoami` first to confirm you're logged in.
